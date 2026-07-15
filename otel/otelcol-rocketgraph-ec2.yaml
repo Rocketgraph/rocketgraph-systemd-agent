@@ -26,6 +26,28 @@
 #     otelcol-contrib --config otelcol-rocketgraph-ec2.yaml
 
 receivers:
+  # ── host metrics: CPU count/utilization, memory, load, disk, net ───────────
+  # Sent to Rocketgraph on a SEPARATE metrics pipeline (below). Reads /proc and
+  # /sys, which are world-readable, so no extra privileges beyond the collector
+  # user are needed. `system.cpu.logical.count` is the "how many CPUs" metric;
+  # `system.cpu.utilization` / `system.load.*` are the load + spikes.
+  hostmetrics:
+    collection_interval: 15s
+    scrapers:
+      cpu:
+        metrics:
+          system.cpu.utilization:      { enabled: true }
+          system.cpu.logical.count:    { enabled: true }   # CPU count
+          system.cpu.physical.count:   { enabled: true }
+      load:                            # 1m / 5m / 15m load average
+      memory:
+        metrics:
+          system.memory.utilization:   { enabled: true }
+      disk:
+      filesystem:
+      network:
+      paging:
+
   journald:
     directory: /var/log/journal      # use /run/log/journal if non-persistent
     # No units: list — tail everything, filter to rg-* below. This is what makes
@@ -67,6 +89,14 @@ processors:
     logs:
       log_record:
         - 'not IsMatch(resource.attributes["service.name"], "^rg-")'
+
+  # Stamp host identity (host.name, os.type, host id) onto metrics so each box's
+  # CPU/memory series are attributable. Logs already carry host.name from the
+  # journald _HOSTNAME field, so this mainly matters for the metrics pipeline.
+  resourcedetection/system:
+    detectors: [env, system]
+    system:
+      hostname_sources: [os]
 
   resource:
     attributes:
@@ -118,4 +148,12 @@ service:
     logs:
       receivers: [journald]
       processors: [memory_limiter, filter/rg-only, resource, transform/source-prefix, batch]
+      exporters: [otlphttp]
+
+    # CPU count/utilization, memory, load, disk, network -> Rocketgraph. Tagged
+    # with the same rg.source / deployment.environment facets as the logs, plus
+    # host identity from resourcedetection.
+    metrics:
+      receivers: [hostmetrics]
+      processors: [memory_limiter, resourcedetection/system, resource, batch]
       exporters: [otlphttp]

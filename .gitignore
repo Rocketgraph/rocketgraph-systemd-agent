@@ -1,0 +1,3 @@
+
+# local scratch: contains a real API key, never commit
+install_rg.sh
