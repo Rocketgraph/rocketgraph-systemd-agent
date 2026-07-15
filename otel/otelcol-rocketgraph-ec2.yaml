@@ -1,0 +1,121 @@
+# otelcol-rocketgraph-ec2.yaml — OTel Collector CONTRIB config for BARE-METAL EC2
+# systemd journal -> OTLP/HTTP -> Rocketgraph ingress. NO push agent, NO Docker.
+#
+# Differences from otelcol-rocketgraph.yaml (the Docker-validated variant):
+#
+#   1. AUTO-DISCOVERY: no hand-maintained `units:` list. The receiver tails the
+#      WHOLE journal and a filter processor keeps only units named `rg-*`. Add a
+#      new rg-* service to the box and its logs flow with ZERO collector edits —
+#      the point of "logs should be picked up automatically" across a 1000+
+#      fleet where curating a 1000-line units: list by hand is a non-starter.
+#      (Change the prefix in `filter/rg-only` below if your units aren't rg-*.)
+#
+#   2. ORIGIN FLAG: RG_SOURCE stamps where this box is running from onto every
+#      record, and PREFIXES service.name with it — so the fleet shows up in
+#      Rocketgraph as `ubuntu-ec2-x86/rg-svc-001-api.service`, not just the bare
+#      unit name. Run the SAME fleet from a different box with a different
+#      RG_SOURCE and the two never collide in the Logs facet.
+#
+# `otlphttp` appends /v1/logs to `endpoint` automatically per pipeline signal.
+#
+# Required env:  ROCKETGRAPH_API_KEY
+# Optional env:  RG_SOURCE                  (origin label, e.g. ubuntu-ec2-x86)
+#                RG_DEPLOYMENT_ENVIRONMENT  (default: production)
+# Run (install-collector.sh does this for you):
+#   ROCKETGRAPH_API_KEY=rg_live_... RG_SOURCE=ubuntu-ec2-x86 \
+#     otelcol-contrib --config otelcol-rocketgraph-ec2.yaml
+
+receivers:
+  journald:
+    directory: /var/log/journal      # use /run/log/journal if non-persistent
+    # No units: list — tail everything, filter to rg-* below. This is what makes
+    # new services auto-discovered instead of needing a collector config edit.
+    start_at: end
+
+    # journald receiver puts the WHOLE entry into `body` as a map. So MESSAGE,
+    # _SYSTEMD_UNIT, _HOSTNAME, etc. live at body.<FIELD>, NOT attributes.<FIELD>.
+    operators:
+      - type: recombine
+        combine_field: body.MESSAGE
+        is_first_entry: 'body.MESSAGE matches "^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}"'
+        source_identifier: body._SYSTEMD_UNIT
+        max_unmatched_batch_size: 100
+
+      - type: copy
+        from: body._SYSTEMD_UNIT
+        to: resource["service.name"]
+
+      - type: copy
+        from: body._HOSTNAME
+        to: resource["host.name"]
+
+      - type: move
+        from: body.MESSAGE
+        to: body
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+
+  # AUTO-DISCOVERY GATE: drop everything that isn't one of our fleet units.
+  # service.name was copied from _SYSTEMD_UNIT in the receiver, so filtering on
+  # it here throws away sshd/kernel/cloud-init/etc. and keeps only rg-* units.
+  filter/rg-only:
+    error_mode: ignore
+    logs:
+      log_record:
+        - 'not IsMatch(resource.attributes["service.name"], "^rg-")'
+
+  resource:
+    attributes:
+      - key: deployment.environment
+        value: ${env:RG_DEPLOYMENT_ENVIRONMENT}
+        action: upsert
+      # where this box is running from (the flag). Shows up as its own facet.
+      - key: rg.source
+        value: ${env:RG_SOURCE}
+        action: upsert
+
+  # Prefix service.name with the origin so the fleet reads as
+  # `ubuntu-ec2-x86/rg-svc-001-api.service`. Guarded so an empty RG_SOURCE
+  # leaves the bare unit name untouched.
+  transform/source-prefix:
+    error_mode: ignore
+    log_statements:
+      - context: resource
+        statements:
+          - set(attributes["service.name"], Concat([attributes["rg.source"], attributes["service.name"]], "/"))
+              where attributes["rg.source"] != nil and attributes["rg.source"] != ""
+
+  batch:
+    timeout: 5s
+    send_batch_size: 5000
+
+exporters:
+  otlphttp:
+    endpoint: https://ingress.us-east-2.rocketgraph.app
+    headers:
+      Authorization: "Bearer ${env:ROCKETGRAPH_API_KEY}"
+    compression: gzip
+    sending_queue:
+      enabled: true
+      num_consumers: 8          # bumped from 4: a 1000-service fleet is louder
+      queue_size: 10000
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 30s
+      max_elapsed_time: 300s
+
+service:
+  telemetry:
+    metrics:
+      address: 0.0.0.0:8888
+
+  pipelines:
+    logs:
+      receivers: [journald]
+      processors: [memory_limiter, filter/rg-only, resource, transform/source-prefix, batch]
+      exporters: [otlphttp]

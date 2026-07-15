@@ -1,0 +1,186 @@
+# otelcol-rocketgraph.yaml — OTel Collector CONTRIB config
+# systemd journal (10 rg-* services) -> OTLP/HTTP -> Rocketgraph ingress.
+#
+# OTLP-only: no ClickHouse export. Confirmed by reading ../dashboard that
+# Rocketgraph's real backing store is Loki/Mimir/Tempo behind the OTLP
+# ingress, not ClickHouse — carrying forward systemd-scraping's ClickHouse
+# mode would ship data nowhere anyone reads it.
+#
+# `otlphttp` appends /v1/logs (or /v1/traces, /v1/metrics) to `endpoint`
+# automatically based on the pipeline signal, so the base URL is enough.
+#
+# Required env:  ROCKETGRAPH_API_KEY
+# Optional env:  RG_DEPLOYMENT_ENVIRONMENT (default: docker-test)
+# Run:
+#   ROCKETGRAPH_API_KEY=rg_live_... \
+#     otelcol-contrib --config otelcol-rocketgraph.yaml
+
+receivers:
+  journald:
+    directory: /var/log/journal      # use /run/log/journal if non-persistent
+    units:
+      - rg-svc-001-api.service
+      - rg-svc-002-worker.service
+      - rg-svc-003-cache.service
+      - rg-svc-004-consumer.service
+      - rg-svc-005-dbsync.service
+      - rg-svc-006-filewatcher.service
+      - rg-svc-007-replication.service
+      - rg-svc-008-metrics.service
+      - rg-svc-009-auth.service
+      - rg-svc-010-cron.service
+      - rg-svc-011-api.service
+      - rg-svc-012-worker.service
+      - rg-svc-013-cache.service
+      - rg-svc-014-consumer.service
+      - rg-svc-015-dbsync.service
+      - rg-svc-016-filewatcher.service
+      - rg-svc-017-replication.service
+      - rg-svc-018-metrics.service
+      - rg-svc-019-auth.service
+      - rg-svc-020-cron.service
+      - rg-svc-021-api.service
+      - rg-svc-022-worker.service
+      - rg-svc-023-cache.service
+      - rg-svc-024-consumer.service
+      - rg-svc-025-dbsync.service
+      - rg-svc-026-filewatcher.service
+      - rg-svc-027-replication.service
+      - rg-svc-028-metrics.service
+      - rg-svc-029-auth.service
+      - rg-svc-030-cron.service
+      - rg-svc-031-api.service
+      - rg-svc-032-worker.service
+      - rg-svc-033-cache.service
+      - rg-svc-034-consumer.service
+      - rg-svc-035-dbsync.service
+      - rg-svc-036-filewatcher.service
+      - rg-svc-037-replication.service
+      - rg-svc-038-metrics.service
+      - rg-svc-039-auth.service
+      - rg-svc-040-cron.service
+      - rg-svc-041-api.service
+      - rg-svc-042-worker.service
+      - rg-svc-043-cache.service
+      - rg-svc-044-consumer.service
+      - rg-svc-045-dbsync.service
+      - rg-svc-046-filewatcher.service
+      - rg-svc-047-replication.service
+      - rg-svc-048-metrics.service
+      - rg-svc-049-auth.service
+      - rg-svc-050-cron.service
+      - rg-svc-051-api.service
+      - rg-svc-052-worker.service
+      - rg-svc-053-cache.service
+      - rg-svc-054-consumer.service
+      - rg-svc-055-dbsync.service
+      - rg-svc-056-filewatcher.service
+      - rg-svc-057-replication.service
+      - rg-svc-058-metrics.service
+      - rg-svc-059-auth.service
+      - rg-svc-060-cron.service
+      - rg-svc-061-api.service
+      - rg-svc-062-worker.service
+      - rg-svc-063-cache.service
+      - rg-svc-064-consumer.service
+      - rg-svc-065-dbsync.service
+      - rg-svc-066-filewatcher.service
+      - rg-svc-067-replication.service
+      - rg-svc-068-metrics.service
+      - rg-svc-069-auth.service
+      - rg-svc-070-cron.service
+      - rg-svc-071-api.service
+      - rg-svc-072-worker.service
+      - rg-svc-073-cache.service
+      - rg-svc-074-consumer.service
+      - rg-svc-075-dbsync.service
+      - rg-svc-076-filewatcher.service
+      - rg-svc-077-replication.service
+      - rg-svc-078-metrics.service
+      - rg-svc-079-auth.service
+      - rg-svc-080-cron.service
+      - rg-svc-081-api.service
+      - rg-svc-082-worker.service
+      - rg-svc-083-cache.service
+      - rg-svc-084-consumer.service
+      - rg-svc-085-dbsync.service
+      - rg-svc-086-filewatcher.service
+      - rg-svc-087-replication.service
+      - rg-svc-088-metrics.service
+      - rg-svc-089-auth.service
+      - rg-svc-090-cron.service
+      - rg-svc-091-api.service
+      - rg-svc-092-worker.service
+      - rg-svc-093-cache.service
+      - rg-svc-094-consumer.service
+      - rg-svc-095-dbsync.service
+      - rg-svc-096-filewatcher.service
+      - rg-svc-097-replication.service
+      - rg-svc-098-metrics.service
+      - rg-svc-099-auth.service
+      - rg-svc-100-cron.service
+    start_at: end
+
+    # journald receiver puts the WHOLE entry into `body` as a map. So MESSAGE,
+    # _SYSTEMD_UNIT, _HOSTNAME, etc. live at body.<FIELD>, NOT attributes.<FIELD>.
+    operators:
+      - type: recombine
+        combine_field: body.MESSAGE
+        is_first_entry: 'body.MESSAGE matches "^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}"'
+        source_identifier: body._SYSTEMD_UNIT
+        max_unmatched_batch_size: 100
+
+      - type: copy
+        from: body._SYSTEMD_UNIT
+        to: resource["service.name"]
+
+      - type: copy
+        from: body._HOSTNAME
+        to: resource["host.name"]
+
+      - type: move
+        from: body.MESSAGE
+        to: body
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+
+  resource:
+    attributes:
+      - key: deployment.environment
+        value: ${env:RG_DEPLOYMENT_ENVIRONMENT}
+        action: upsert
+
+  batch:
+    timeout: 5s
+    send_batch_size: 5000
+
+exporters:
+  otlphttp:
+    endpoint: https://ingress.us-east-2.rocketgraph.app
+    headers:
+      Authorization: "Bearer ${env:ROCKETGRAPH_API_KEY}"
+    compression: gzip
+    sending_queue:
+      enabled: true
+      num_consumers: 4
+      queue_size: 5000
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 30s
+      max_elapsed_time: 300s
+
+service:
+  telemetry:
+    metrics:
+      address: 0.0.0.0:8888
+
+  pipelines:
+    logs:
+      receivers: [journald]
+      processors: [memory_limiter, resource, batch]
+      exporters: [otlphttp]

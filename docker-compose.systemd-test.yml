@@ -1,0 +1,58 @@
+# docker-compose.systemd-test.yml
+# Local validation only — spins up a privileged systemd container to install
+# and run the 10 rg-* services + otelcol-contrib for real, without needing a
+# Linux VM or EC2 box. See units/README or PLAN.md for the full story.
+#
+#   docker compose -f docker-compose.systemd-test.yml up -d --build
+#   docker compose -f docker-compose.systemd-test.yml exec rg-systemd-test bash
+#
+#   docker compose -f docker-compose.systemd-test.yml down
+#
+# ── push agent (no systemd needed) ──────────────────────────────────────────
+# A second, lightweight agent that pushes OTLP/HTTP JSON logs for 6 extra
+# services (edge-router, billing-service, email-sender, inventory-sync,
+# session-store, report-builder) straight to the Rocketgraph ingress.
+#
+#   # continuous tail with a session-store OOM burst every ~30 min:
+#   ROCKETGRAPH_API_KEY=rg_live_... \
+#     docker compose -f docker-compose.systemd-test.yml up -d push-agent
+#
+#   # one-shot: backfill the last 45 minutes of history, then exit:
+#   ROCKETGRAPH_API_KEY=rg_live_... \
+#     docker compose -f docker-compose.systemd-test.yml --profile backfill run --rm push-backfill
+#
+#   docker compose -f docker-compose.systemd-test.yml logs -f push-agent
+
+services:
+  rg-systemd-test:
+    build:
+      context: .
+      dockerfile: Dockerfile.systemd-test
+    privileged: true
+    cgroup: host
+    tmpfs:
+      - /run
+      - /run/lock
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    stop_signal: SIGRTMIN+3
+
+  push-agent:
+    image: node:22-alpine
+    restart: unless-stopped
+    volumes:
+      - ./agents:/agents:ro
+    environment:
+      ROCKETGRAPH_API_KEY: ${ROCKETGRAPH_API_KEY:?set ROCKETGRAPH_API_KEY=rg_live_...}
+      RG_ENV: ${RG_ENV:-docker-test}
+    command: ["node", "/agents/push-agent.mjs", "--tail", "--burst"]
+
+  push-backfill:
+    profiles: ["backfill"]
+    image: node:22-alpine
+    volumes:
+      - ./agents:/agents:ro
+    environment:
+      ROCKETGRAPH_API_KEY: ${ROCKETGRAPH_API_KEY:?set ROCKETGRAPH_API_KEY=rg_live_...}
+      RG_ENV: ${RG_ENV:-docker-test}
+    command: ["node", "/agents/push-agent.mjs", "--backfill", "45"]

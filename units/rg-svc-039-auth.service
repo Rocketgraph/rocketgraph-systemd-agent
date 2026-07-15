@@ -1,0 +1,18 @@
+[Unit]
+Description=rg-svc-039-auth (GENERATED fake service, archetype auth, emits to journald)
+After=network.target
+
+[Service]
+Type=simple
+# optional fleet-wide volume knob: put RG_PACE=3 in this file to slow all 100
+EnvironmentFile=-/etc/rg-fleet.env
+ExecStart=/usr/local/bin/rg-svc-039-auth.sh
+Restart=always
+RestartSec=2
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rg-svc-039-auth
+
+[Install]
+WantedBy=multi-user.target

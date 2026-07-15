@@ -1,0 +1,78 @@
+# otelcol-local-debug.yaml — LOCAL VALIDATION ONLY, not part of the
+# production install path (that's otelcol-rocketgraph.yaml, installed via
+# install-collector.sh).
+#
+# Same journald receiver + operators as otelcol-rocketgraph.yaml, but exports
+# to the `debug` exporter (stdout) instead of Rocketgraph OTLP. Lets us prove
+# journald capture + multiline recombine + resource-attr mapping work for all
+# 10 services without needing a real ROCKETGRAPH_API_KEY or sending anything
+# to the real ingress.
+#
+# Run inside the systemd test container:
+#   otelcol-contrib --config /opt/rocketgraph-systemd-agent/otel/otelcol-local-debug.yaml
+
+receivers:
+  journald:
+    directory: /var/log/journal
+    units:
+      - rg-api-server.service
+      - rg-queue-worker.service
+      - rg-db-sync.service
+      - rg-cron-batch-report.service
+      - rg-cache-warmer.service
+      - rg-message-consumer.service
+      - rg-replication-agent.service
+      - rg-auth-token-refresher.service
+      - rg-file-watcher.service
+      - rg-metrics-reporter.service
+    start_at: beginning
+
+    operators:
+      - type: recombine
+        combine_field: body.MESSAGE
+        is_first_entry: 'body.MESSAGE matches "^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}"'
+        source_identifier: body._SYSTEMD_UNIT
+        max_unmatched_batch_size: 100
+
+      - type: copy
+        from: body._SYSTEMD_UNIT
+        to: resource["service.name"]
+
+      - type: copy
+        from: body._HOSTNAME
+        to: resource["host.name"]
+
+      - type: move
+        from: body.MESSAGE
+        to: body
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+
+  resource:
+    attributes:
+      - key: deployment.environment
+        value: docker-test
+        action: upsert
+
+  batch:
+    timeout: 5s
+    send_batch_size: 5000
+
+exporters:
+  debug:
+    verbosity: normal
+
+service:
+  telemetry:
+    metrics:
+      address: 0.0.0.0:8888
+
+  pipelines:
+    logs:
+      receivers: [journald]
+      processors: [memory_limiter, resource, batch]
+      exporters: [debug]
