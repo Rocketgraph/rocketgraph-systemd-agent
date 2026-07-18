@@ -1,0 +1,18 @@
+[Unit]
+Description=payment-events-consumer — event stream consumer
+After=network.target
+
+[Service]
+Type=simple
+# fleet-wide runtime knobs (volume + incident spacing) live here
+EnvironmentFile=-/etc/rg-fleet.env
+ExecStart=/usr/local/bin/rg-payment-events-consumer.sh
+Restart=always
+RestartSec=2
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rg-payment-events-consumer
+
+[Install]
+WantedBy=multi-user.target

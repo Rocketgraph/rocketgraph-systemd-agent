@@ -1,0 +1,18 @@
+[Unit]
+Description=import-processor-2 — ingestion / file processor
+After=network.target
+
+[Service]
+Type=simple
+# fleet-wide runtime knobs (volume + incident spacing) live here
+EnvironmentFile=-/etc/rg-fleet.env
+ExecStart=/usr/local/bin/rg-import-processor-2.sh
+Restart=always
+RestartSec=2
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rg-import-processor-2
+
+[Install]
+WantedBy=multi-user.target

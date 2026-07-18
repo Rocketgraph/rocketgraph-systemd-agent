@@ -1,0 +1,18 @@
+[Unit]
+Description=sso-gateway-2 — authentication service
+After=network.target
+
+[Service]
+Type=simple
+# fleet-wide runtime knobs (volume + incident spacing) live here
+EnvironmentFile=-/etc/rg-fleet.env
+ExecStart=/usr/local/bin/rg-sso-gateway-2.sh
+Restart=always
+RestartSec=2
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rg-sso-gateway-2
+
+[Install]
+WantedBy=multi-user.target

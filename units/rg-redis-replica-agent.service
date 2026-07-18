@@ -1,0 +1,18 @@
+[Unit]
+Description=redis-replica-agent — database replication agent
+After=network.target
+
+[Service]
+Type=simple
+# fleet-wide runtime knobs (volume + incident spacing) live here
+EnvironmentFile=-/etc/rg-fleet.env
+ExecStart=/usr/local/bin/rg-redis-replica-agent.sh
+Restart=always
+RestartSec=2
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rg-redis-replica-agent
+
+[Install]
+WantedBy=multi-user.target

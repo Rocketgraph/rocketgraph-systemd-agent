@@ -1,0 +1,18 @@
+[Unit]
+Description=billing-batch-2 — scheduled batch job
+After=network.target
+
+[Service]
+Type=simple
+# fleet-wide runtime knobs (volume + incident spacing) live here
+EnvironmentFile=-/etc/rg-fleet.env
+ExecStart=/usr/local/bin/rg-billing-batch-2.sh
+Restart=always
+RestartSec=2
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rg-billing-batch-2
+
+[Install]
+WantedBy=multi-user.target

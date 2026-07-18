@@ -5,9 +5,10 @@ Fleet-wide discovery agent for unmanaged systemd services on bare metal — ship
 ## What's here
 
 ```
-services/          10 fake bare-metal workloads (bash scripts, write to stdout -> journald)
-  lib/common.sh     shared helpers (timestamp, log(), emit_stack(), on_shutdown())
-units/              matching systemd unit files (rg-<name>.service / .timer)
+services/          realistic bare-metal workloads (bash scripts, write to stdout -> journald),
+                    generated from a real service catalog by generate-fleet.mjs
+  lib/common.sh     shared helpers: logging, ids, and the incident library/scheduler
+units/              matching systemd unit files (rg-<name>.service)
 otel/
   otelcol-rocketgraph.yaml    production collector config: journald -> OTLP -> Rocketgraph
   otelcol-local-debug.yaml    local-only variant: journald -> debug exporter (no network, no API key needed)
@@ -49,4 +50,4 @@ Ran all of the above in the Docker container (arm64 Mac — `install-collector.s
 - **Scaling story (10 → 1,000-2,000):** this proves the pattern, not the scale. Fleet-wide rollout needs a real install mechanism across hosts (config management / golden image), not manual `install-*.sh` runs per box.
 - **Real bare-metal/EC2 parity:** the Docker path above is the local validation harness. For the production path — 1,000+ services on real x86 Ubuntu EC2, no Docker, no push agent, journald auto-discovery, and an `RG_SOURCE` origin flag (e.g. `ubuntu-ec2-x86`) — see **[EC2-BAREMETAL.md](EC2-BAREMETAL.md)**.
 - **On-prem Rocketgraph deployments:** confirmed there's no implemented on-prem stack in `../dashboard` (marketing copy only) — out of scope here.
-- **The 10 services are invented analogs**, not a literal customer-provided list — swap them out if real examples surface later.
+- **The service catalog** (checkout-api, order-events-consumer, …) models a realistic e-commerce fleet with production-shaped steady-state logs and randomly-injected, well-spaced incidents. Swap in a customer's actual service names/behaviors in `generate-fleet.mjs` if a real list surfaces.

@@ -1,0 +1,18 @@
+[Unit]
+Description=users-api — HTTP API service
+After=network.target
+
+[Service]
+Type=simple
+# fleet-wide runtime knobs (volume + incident spacing) live here
+EnvironmentFile=-/etc/rg-fleet.env
+ExecStart=/usr/local/bin/rg-users-api.sh
+Restart=always
+RestartSec=2
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rg-users-api
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,18 @@
+[Unit]
+Description=search-indexer — data sync / ETL job
+After=network.target
+
+[Service]
+Type=simple
+# fleet-wide runtime knobs (volume + incident spacing) live here
+EnvironmentFile=-/etc/rg-fleet.env
+ExecStart=/usr/local/bin/rg-search-indexer.sh
+Restart=always
+RestartSec=2
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rg-search-indexer
+
+[Install]
+WantedBy=multi-user.target

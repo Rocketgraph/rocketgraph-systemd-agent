@@ -1,0 +1,18 @@
+[Unit]
+Description=pricing-cache — cache manager
+After=network.target
+
+[Service]
+Type=simple
+# fleet-wide runtime knobs (volume + incident spacing) live here
+EnvironmentFile=-/etc/rg-fleet.env
+ExecStart=/usr/local/bin/rg-pricing-cache.sh
+Restart=always
+RestartSec=2
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=rg-pricing-cache
+
+[Install]
+WantedBy=multi-user.target

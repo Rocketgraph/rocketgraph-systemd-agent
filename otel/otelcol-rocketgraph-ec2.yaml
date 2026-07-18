@@ -108,14 +108,17 @@ processors:
         value: ${env:RG_SOURCE}
         action: upsert
 
-  # Prefix service.name with the origin so the fleet reads as
-  # `ubuntu-ec2-x86/rg-svc-001-api.service`. Guarded so an empty RG_SOURCE
-  # leaves the bare unit name untouched.
+  # Clean up service.name for display, then prefix with the origin. The unit is
+  # `rg-checkout-api.service` on disk (the rg- namespace is what auto-discovery
+  # filters on); strip that namespace + the .service suffix so the fleet reads
+  # as `ubuntu-baremetal-x86/checkout-api`, not the raw unit name.
   transform/source-prefix:
     error_mode: ignore
     log_statements:
       - context: resource
         statements:
+          - replace_pattern(attributes["service.name"], "^rg-", "")
+          - replace_pattern(attributes["service.name"], "\\.service$", "")
           - set(attributes["service.name"], Concat([attributes["rg.source"], attributes["service.name"]], "/"))
               where attributes["rg.source"] != nil and attributes["rg.source"] != ""
 
